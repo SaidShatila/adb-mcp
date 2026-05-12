@@ -236,51 +236,74 @@ const getTracks = async (sequence, trackType) => {
 };
 
 const getSequences = async () => {
-    let project = await app.Project.getActiveProject();
-    let active = await project.getActiveSequence();
+    // FORK ADDITION (creator-mcp, v2): aggressively null-defensive. main.js
+    // calls this on every response-packet wrap-up; ANY throw makes every wire
+    // call fail. We catch the entire body and degrade to [] on any failure.
+    try {
+        let project = await app.Project.getActiveProject();
+        if (!project) return [];
+        let active = null;
+        try { active = await project.getActiveSequence(); } catch (e) {}
 
-    let sequences = await project.getSequences();
+        let sequences = [];
+        try { sequences = await project.getSequences(); } catch (e) { return []; }
+        if (!Array.isArray(sequences)) return [];
 
-    let out = [];
-    for (const sequence of sequences) {
-        let size = await sequence.getFrameSize();
-        //let settings = await sequence.getSettings()
+        let out = [];
+        for (const sequence of sequences) {
+            if (!sequence) continue;
+            try {
+                let size = null;
+                try { size = await sequence.getFrameSize(); } catch (e) {}
+                let name = null;
+                try { name = sequence.name; } catch (e) {}
+                let id = null;
+                try { id = sequence.guid ? sequence.guid.toString() : null; } catch (e) {}
 
-        //let projectItem = await sequence.getProjectItem()
-        //let name = projectItem.name
-        let name = sequence.name;
-        let id = sequence.guid.toString();
+                let videoTracks = [];
+                try { videoTracks = await getTracks(sequence, TRACK_TYPE.VIDEO); } catch (e) {}
+                let audioTracks = [];
+                try { audioTracks = await getTracks(sequence, TRACK_TYPE.AUDIO); } catch (e) {}
 
-        let videoTracks = await getTracks(sequence,TRACK_TYPE.VIDEO);
-        let audioTracks = await getTracks(sequence, TRACK_TYPE.AUDIO);
+                let isActive = active == sequence;
 
-        let isActive = active == sequence;
+                let fps = null;
+                try {
+                    let timebase = await sequence.getTimebase();
+                    fps = TICKS_PER_SECOND / timebase;
+                } catch (e) {}
 
+                let durationSeconds = null;
+                let durationTicks = null;
+                try {
+                    let endTime = await sequence.getEndTime();
+                    durationSeconds = await endTime.seconds;
+                    durationTicks = await endTime.ticksNumber;
+                } catch (e) {}
+                let ticksPerSecond = TICKS_PER_SECOND;
 
-        let timebase = await sequence.getTimebase()
-        let fps = TICKS_PER_SECOND / timebase
+                out.push({
+                    isActive,
+                    name,
+                    id,
+                    frameSize: size ? { width: size.width, height: size.height } : null,
+                    videoTracks,
+                    audioTracks,
+                    fps,
+                    durationSeconds,
+                    durationTicks,
+                    ticksPerSecond
+                });
+            } catch (e) {
+                // Per-sequence failure: skip but keep walking the rest.
+                continue;
+            }
+        }
 
-        let endTime = await sequence.getEndTime()
-        let durationSeconds = await endTime.seconds
-        let durationTicks = await endTime.ticksNumber
-        let ticksPerSecond = TICKS_PER_SECOND
-
-        out.push({
-            isActive,
-            name,
-            id,
-            frameSize: { width: size.width, height: size.height },
-            videoTracks,
-            audioTracks,
-            timebase,
-            fps,
-            durationSeconds,
-            durationTicks,
-            ticksPerSecond
-        });
+        return out;
+    } catch (e) {
+        return [];
     }
-
-    return out;
 };
 
 const getTrack = async (sequence, trackIndex, clipIndex, trackType) => {
