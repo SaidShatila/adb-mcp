@@ -22,7 +22,47 @@
  */
 
 const app = require("premierepro");
+const constants = require("premierepro").Constants;
 const core = require("./core");
+
+// ---------------------------------------------------------------------------
+// FORK ADDITION (creator-mcp, 2026-05-07): generic `eval` action.
+//
+// Lets the bridge run arbitrary JS inside the UXP plugin so creator-mcp can
+// ship Premiere features without round-tripping every one through an upstream
+// PR. See adb-mcp/FORK_NOTES.md.
+//
+// The script receives two bound parameters:
+//   - app       : the `premierepro` module (Project, SequenceEditor, etc.)
+//   - constants : `premierepro.Constants` (ExportType, BlendMode, etc.)
+//
+// The script body runs inside an async function, so `await` is supported.
+// The script's return value is serialized straight onto the response packet —
+// it MUST be a JSON-serializable value (plain object / array / number /
+// string / boolean / null). Returning a Premiere SDK object (Project,
+// Sequence, etc.) directly will fail to serialize; reduce to plain data
+// first.
+//
+// Safety: the bridge has no auth; anyone who can reach :3001 can run code
+// inside Premiere. Same risk model as the existing ExtendScript escape
+// hatch on the AE/Illustrator plugins. Don't expose the proxy to untrusted
+// networks. Bind to 127.0.0.1.
+// ---------------------------------------------------------------------------
+const evalScript = async (command) => {
+    const opts = command.options || {};
+    const script = opts.script;
+    if (typeof script !== "string" || !script.trim()) {
+        throw new Error("eval: options.script must be a non-empty string");
+    }
+    const AsyncFn = (async () => {}).constructor;
+    let fn;
+    try {
+        fn = new AsyncFn("app", "constants", script);
+    } catch (parseErr) {
+        throw new Error("eval: script parse error: " + parseErr.message);
+    }
+    return await fn(app, constants);
+};
 
 const getProjectInfo = async () => {
     let project = await app.Project.getActiveProject()
@@ -126,11 +166,15 @@ const checkRequiresActiveProject = async (command) => {
 };
 
 const requiresActiveProject = (command) => {
-    return !["createProject", "openProject"].includes(command.action);
+    // FORK ADDITION (creator-mcp): `eval` is the caller's responsibility —
+    // the script may legitimately operate without a project (e.g. open one).
+    return !["createProject", "openProject", "eval"].includes(command.action);
 };
 
 const commandHandlers = {
-    ...core.commandHandlers
+    ...core.commandHandlers,
+    // FORK ADDITION (creator-mcp): generic JS eval escape hatch.
+    eval: evalScript,
 };
 
 module.exports = {
