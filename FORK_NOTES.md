@@ -34,6 +34,7 @@ changed.)
 | `uxp/pr/commands/index.js` | `getProjectContentInfo` returns `[]` when there is no active project. | `297c371` |
 | `uxp/pr/commands/utils.js` | `getSequences` is null-defensive: the whole body is in try/catch and returns `[]` on any failure; each sequence's fields degrade to `null` (or `[]` for tracks) one by one, and a sequence that fails is skipped. Each entry no longer carries upstream's `timebase` field; `fps` is still computed from it. | `297c371` |
 | `uxp/pr/commands/core.js` | `appendVideoFilter` calls `getTrack`; upstream had the typo `getTrackTrack`, so every call died with "getTrackTrack is not defined". | `4616ca5` |
+| `adb-proxy-socket/proxy.js` | Accepts connections from this computer only: a `connection` handler closes any socket whose remote address is not loopback (`127.x`, `::1`, `::ffff:127.x`) before it is read, and logs it. It still listens where upstream does (every interface, both loopback families), so clients that resolve `localhost` to `::1` keep working. | 2026-12-09 |
 | `FORK_NOTES.md` | This file. | `4f127b1` |
 
 ## Reload after pulling these changes
@@ -53,7 +54,8 @@ cd C:\Users\user\Desktop\Streaming\adb-mcp
 git checkout creator-mcp-fork
 git fetch origin
 git merge origin/main
-# Resolve any conflicts in uxp/pr/commands/{index,utils,core}.js: search for
+# Resolve any conflicts in uxp/pr/commands/{index,utils,core}.js and
+# adb-proxy-socket/proxy.js: search for
 # "FORK ADDITION (creator-mcp)" and keep every row of the table above.
 ```
 
@@ -73,10 +75,12 @@ escape hatch already has — open access to anyone who can reach the proxy
 on `localhost:3001`.
 
 **Mitigations already in place:**
-- None on the network side: `adb-proxy-socket/proxy.js` calls `server.listen(PORT)` with no host, so the proxy listens on every
-  network interface, not only `127.0.0.1` (corrected 2026-12-09; an earlier line here said it bound to `127.0.0.1`). Anyone who
-  can reach port 3001 on this machine can send `eval`; only Windows Firewall stops them. Binding it to `127.0.0.1` would be a
-  marked fork change and is the owner's call (clients that resolve `localhost` to `::1` would need checking).
+- Local connections only (2026-12-09): `server.listen(PORT)` gets no host, so Node listens on every interface (the LAN,
+  Tailscale), and Windows Firewall allows Node.js in on public networks too. The fork's `connection` handler in
+  `adb-proxy-socket/proxy.js` closes every connection that does not come from this computer before reading it, and logs
+  "Refused a connection from ...". Checked by starting the proxy and connecting over `127.0.0.1` and `::1` (answered) and
+  through the machine's own network address (refused). To reach the proxy from another device on purpose, that handler
+  is what would change; don't.
 - No network-side auth; trust = "you're already running code on this machine."
 
 **Do not** expose `:3001` over a public interface. Do not run the proxy on a

@@ -28,6 +28,25 @@ const http = require("http");
 const { Server } = require("socket.io");
 const app = express();
 const server = http.createServer(app);
+
+// FORK ADDITION (creator-mcp): accept connections from this computer only (2026-12-09).
+// listen() below gets no host, so Node listens on every interface (the LAN, Tailscale),
+// and the fork's eval action runs any JavaScript it is sent inside Premiere or After
+// Effects; Windows Firewall allows Node.js in on public networks too. The proxy still
+// listens where it did, on both loopback families (clients ask for "localhost", which
+// Windows may resolve to ::1 first), and closes any other connection before reading it.
+const isLoopback = (address) =>
+    typeof address === "string" &&
+    (address === "::1" || /^(::ffff:)?127\./.test(address));
+
+server.on("connection", (sock) => {
+    if (!isLoopback(sock.remoteAddress)) {
+        console.warn(
+            `Refused a connection from ${sock.remoteAddress}: this proxy accepts this computer only`
+        );
+        sock.destroy();
+    }
+});
 const io = new Server(server, {
     transports: ["websocket", "polling"],
     maxHttpBufferSize: 50 * 1024 * 1024,
