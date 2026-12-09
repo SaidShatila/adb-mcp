@@ -236,7 +236,7 @@ const getTracks = async (sequence, trackType) => {
 };
 
 const getSequences = async () => {
-    // FORK ADDITION (creator-mcp, v2): aggressively null-defensive. main.js
+    // FORK ADDITION (creator-mcp): fork v2, aggressively null-defensive. main.js
     // calls this on every response-packet wrap-up; ANY throw makes every wire
     // call fail. We catch the entire body and degrade to [] on any failure.
     try {

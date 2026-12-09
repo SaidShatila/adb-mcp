@@ -162,7 +162,7 @@ const appendVideoFilter = async (command) => {
         throw new Error(`appendVideoFilter : Requires an active sequence.`)
     }
 
-    // FORK FIX (creator-mcp 2026-05-12): upstream had typo `getTrackTrack`.
+    // FORK ADDITION (creator-mcp): 2026-05-12 fix, upstream had typo `getTrackTrack`.
     // Should be `getTrack` (imported from ./utils.js). Without this fix every
     // appendVideoFilter call dies with "getTrackTrack is not defined".
     let trackItem = await getTrack(sequence, options.videoTrackIndex, options.trackItemIndex, TRACK_TYPE.VIDEO)

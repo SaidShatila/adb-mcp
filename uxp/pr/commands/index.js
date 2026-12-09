@@ -22,11 +22,12 @@
  */
 
 const app = require("premierepro");
+// FORK ADDITION (creator-mcp): Constants, bound into `eval` scripts (below).
 const constants = require("premierepro").Constants;
 const core = require("./core");
 
 // ---------------------------------------------------------------------------
-// FORK ADDITION (creator-mcp, 2026-05-07): generic `eval` action.
+// FORK ADDITION (creator-mcp): 2026-05-07, generic `eval` action.
 //
 // Lets the bridge run arbitrary JS inside the UXP plugin so creator-mcp can
 // ship Premiere features without round-tripping every one through an upstream
